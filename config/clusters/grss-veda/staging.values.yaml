@@ -29,7 +29,7 @@ jupyterhub:
         logout_redirect_url: https://auth.staging.veda.grss-ieee.org/realms/veda/protocol/openid-connect/logout?client_id=jupyterhub&post_logout_redirect_uri=https%3A%2F%2Fhub.staging.veda.grss-ieee.org
     custom:
       homepage:
-        gitRepoBranch: feat/grss-hub-design
+        gitRepoBranch: main
         gitRepoUrl: https://github.com/ieee-grss-veda/grss-hub-homepage
   singleuser:
     nodeSelector:
