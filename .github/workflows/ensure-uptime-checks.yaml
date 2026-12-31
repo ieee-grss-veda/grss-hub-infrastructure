@@ -1,18 +1,9 @@
 name: Ensure Uptime Checks
 
+# Only runs manually, because the checks are managed with a GCP service account key
+# that is encrypted with 2i2c's KMS key, which this repository cannot decrypt.
 on:
-  push:
-    branches:
-    - main
-    paths:
-      # Config of prometheus or hubs might have changed
-    - helm-charts/**
-      # Hubs & clusters might be added or removed
-    - config/clusters/**
-      # The terraform code for the checks might have changed
-    - terraform/uptime-checks/**
-      # The way terraform is deployed might have changed!
-    - .github/workflows/ensure-uptime-checks.yaml
+  workflow_dispatch:
 
 # Queue executions of this workflow to avoid conflicts
 # ref: https://docs.github.com/en/actions/using-jobs/using-concurrency
