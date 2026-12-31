@@ -48,7 +48,14 @@ Next we deploy the staging hub(s) on a cluster.
 We use staging hubs as [canary deployments](https://sre.google/workbook/canarying-releases/) and prevent deploying production hubs if a staging deployment fails.
 Similarly to `upgrade-support`, the last step of this job is to set an output variable that stores if the job completed successfully or failed.
 
-### 4. `upgrade-prod`: Upgrade Helm chart for production hubs in parallel
+### 4. `approve-prod`: Wait for approval to deploy to production
+
+If any production hubs require an upgrade, the workflow pauses here until a reviewer approves it.
+Reviewers are configured on the `production` environment in the repository settings, and can approve or reject from the workflow run's page.
+Later deployments wait until the run is approved or rejected.
+Support chart upgrades happen before this step, so they do not need approval.
+
+### 5. `upgrade-prod`: Upgrade Helm chart for production hubs in parallel
 
 This last job deploys all production hubs that require it in parallel to the clusters that successfully completed a staging upgrade.
 

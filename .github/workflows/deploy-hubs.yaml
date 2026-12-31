@@ -4,7 +4,6 @@ on:
   push:
     branches:
     - main
-    - feature/update_github_workflow
     paths:
       # Include changes to the deployer script's folder
     - deployer/**
@@ -48,6 +47,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || 'not-a-pr' }}
   cancel-in-progress: false
+  # Keep every waiting run. By default only the newest is kept, which would drop
+  # deployments that arrive while another run is waiting for approval.
+  queue: max
 
 env:
   TERM: xterm
@@ -133,6 +135,9 @@ jobs:
       id: changed-files
       with:
         token: ''
+          # On pushes, compare against the previous commit on the same branch,
+          # regardless of which branch is the repository's default.
+        base: ${{ github.ref }}
         list-files: csv
         filters: |
           changed:
@@ -213,7 +218,8 @@ jobs:
       failure_grss-veda: ${{ steps.declare-failure.outputs.failure_grss-veda }}
 
     if: |
-      ((github.event_name == 'push' && contains(github.ref, 'main')) || github.event_name == 'workflow_dispatch') &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
       needs.generate-jobs.result == 'success' &&
       needs.generate-jobs.outputs.support-jobs != '[]'
     strategy:
@@ -273,7 +279,8 @@ jobs:
     needs: [generate-jobs, upgrade-support]
     if: |
       !cancelled() &&
-      ((github.event_name == 'push' && contains(github.ref, 'main')) || github.event_name == 'workflow_dispatch') &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
       needs.generate-jobs.result == 'success' &&
       needs.generate-jobs.outputs.support-jobs != '[]' &&
       needs.generate-jobs.outputs.staging-jobs != '[]' &&
@@ -348,7 +355,8 @@ jobs:
     needs: [generate-jobs, filter-failed-support]
     if: |
       !cancelled() &&
-      ((github.event_name == 'push' && contains(github.ref, 'main')) || github.event_name == 'workflow_dispatch') &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
       needs.generate-jobs.result == 'success' &&
       (
         needs.generate-jobs.outputs.staging-jobs != '[]' ||
@@ -408,7 +416,8 @@ jobs:
       contents: read
     if: |
       !cancelled() &&
-      ((github.event_name == 'push' && contains(github.ref, 'main')) || github.event_name == 'workflow_dispatch') &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
       needs.reset-jobs.result == 'success' &&
       needs.reset-jobs.outputs.staging-jobs != '[]'
     strategy:
@@ -487,7 +496,8 @@ jobs:
     needs: [reset-jobs, upgrade-staging]
     if: |
       !cancelled() &&
-      ((github.event_name == 'push' && contains(github.ref, 'main')) || github.event_name == 'workflow_dispatch') &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
       needs.reset-jobs.result == 'success' &&
       needs.reset-jobs.outputs.prod-jobs != '[]'
     outputs:
@@ -544,22 +554,45 @@ jobs:
     #   env:
     #     SLACK_WEBHOOK_URL: ${{ secrets.SLACK_GHA_FAILURES_WEBHOOK_URL }}
 
+  # This job pauses the workflow until a reviewer approves the production deployment.
+  # The reviewers are configured on the `production` environment in the repository
+  # settings. Without required reviewers there, this job passes immediately.
+  #
+  # The environment is set here rather than on `upgrade-prod` because it changes the
+  # OIDC subject claim that the AWS role's trust policy is evaluated against, and so
+  # that there is a single approval no matter how many production hubs are deployed.
+  approve-prod:
+    runs-on: ubuntu-latest
+    needs: [filter-failed-staging]
+    environment: production
+    permissions: {}
+    if: |
+      !cancelled() &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      needs.filter-failed-staging.result == 'success' &&
+      needs.filter-failed-staging.outputs.prod-jobs != '[]'
+    steps:
+    - run: echo "Production deployment approved"
+
   # This job upgrades production hubs on clusters in parallel, if required. This
-  # job needs the `filter-failed-staging` to have completed to provide its
+  # job needs `approve-prod` to have succeeded, and `filter-failed-staging` to provide its
   # output `prod-jobs`. It is a list of dictionaries with the keys cluster_name,
   # provider, and hub_name for each production hub that requires an upgrade and
   # didn't have a failed staging job.
   upgrade-prod:
     runs-on: ubuntu-latest
-    needs: [filter-failed-staging]
+    needs: [filter-failed-staging, approve-prod]
     name: ${{ matrix.jobs.cluster_name }}-${{ matrix.jobs.hub_name }}-${{ matrix.jobs.provider }}
     permissions:
       id-token: write
       contents: read
     if: |
       !cancelled() &&
-      ((github.event_name == 'push' && contains(github.ref, 'main')) || github.event_name == 'workflow_dispatch') &&
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
       needs.filter-failed-staging.result == 'success' &&
+      needs.approve-prod.result == 'success' &&
       needs.filter-failed-staging.outputs.prod-jobs != '[]'
     strategy:
       fail-fast: false
