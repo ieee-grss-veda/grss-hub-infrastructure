@@ -48,6 +48,10 @@ Next we deploy the staging hub(s) on a cluster.
 We use staging hubs as [canary deployments](https://sre.google/workbook/canarying-releases/) and prevent deploying production hubs if a staging deployment fails.
 Similarly to `upgrade-support`, the last step of this job is to set an output variable that stores if the job completed successfully or failed.
 
+To try a branch on staging before merging it, run the workflow manually from that branch in the Actions tab.
+This deploys only the staging hub, never the support chart or production hubs.
+The next deployment from `main` that includes staging replaces it.
+
 ### 4. `approve-prod`: Wait for approval to deploy to production
 
 If any production hubs require an upgrade, the workflow pauses here until a reviewer approves it.

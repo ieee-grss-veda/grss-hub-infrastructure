@@ -41,6 +41,9 @@ on:
        ########### Additional includes ##########
     - .github/actions/setup-deploy/**
     # - .github/workflows/deploy-hubs.yaml — this workflow is not pull_request_target
+  # Manual runs redeploy the hubs whether or not files have changed. From main, they
+  # deploy staging and then prod after approval. From any other branch, they deploy
+  # only staging.
   workflow_dispatch:
 
 # ref: https://docs.github.com/en/actions/using-jobs/using-concurrency
@@ -124,6 +127,10 @@ jobs:
             );
             const merged_pr = resp.data.find(pr => pr.merge_commit_sha === context.sha);
             labels = merged_pr?.labels;
+          }
+          else if (context.eventName === 'workflow_dispatch') {
+            // Manual runs always deploy the hubs, regardless of changed files
+            labels = [{ name: 'deployer:deploy-hubs' }];
           }
 
           label_names = (labels || []).map(l => l.name);
@@ -356,7 +363,7 @@ jobs:
     if: |
       !cancelled() &&
       github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/main' &&
+      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') &&
       needs.generate-jobs.result == 'success' &&
       (
         needs.generate-jobs.outputs.staging-jobs != '[]' ||
@@ -417,7 +424,7 @@ jobs:
     if: |
       !cancelled() &&
       github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/main' &&
+      (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') &&
       needs.reset-jobs.result == 'success' &&
       needs.reset-jobs.outputs.staging-jobs != '[]'
     strategy:
